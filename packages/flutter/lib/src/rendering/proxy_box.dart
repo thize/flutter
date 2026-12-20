@@ -4696,13 +4696,16 @@ class RenderAnnotatedRegion<T extends Object> extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    // Annotated region layers are not retained because they do not create engine layers.
-    final layer = AnnotatedRegionLayer<T>(
-      value,
-      size: sized ? size : null,
-      offset: sized ? offset : null,
-    );
-    _layerHandle.layer = layer;
+    final Size? effectiveSize = sized ? size : null;
+    final Offset effectiveOffset = sized ? offset : Offset.zero;
+    AnnotatedRegionLayer<T>? layer = _layerHandle.layer;
+    if (layer == null ||
+        layer.value != value ||
+        layer.size != effectiveSize ||
+        layer.offset != effectiveOffset) {
+      layer = AnnotatedRegionLayer<T>(value, size: effectiveSize, offset: effectiveOffset);
+      _layerHandle.layer = layer;
+    }
     context.pushLayer(layer, super.paint, offset);
   }
 

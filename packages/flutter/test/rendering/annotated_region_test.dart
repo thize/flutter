@@ -377,4 +377,66 @@ void main() {
       expect(parent.findAllAnnotations<int>(Offset.zero).annotations.toList(), equals(<int>[1]));
     });
   });
+
+  testWidgets('RenderAnnotatedRegion reuses layer only when value, size, and offset match', (
+    WidgetTester tester,
+  ) async {
+    Future<void> pumpRegion({
+      required int value,
+      required double width,
+      required double left,
+      bool sized = true,
+    }) {
+      return tester.pumpWidget(
+        Align(
+          alignment: Alignment.topLeft,
+          child: Padding(
+            padding: EdgeInsets.only(left: left),
+            child: SizedBox(
+              width: width,
+              height: 40.0,
+              child: AnnotatedRegion<int>(
+                value: value,
+                sized: sized,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await pumpRegion(value: 1, width: 100.0, left: 0.0);
+    final AnnotatedRegionLayer<int> initial = tester.layers
+        .whereType<AnnotatedRegionLayer<int>>()
+        .single;
+
+    // Unchanged repaint reuses the same layer instance.
+    tester
+        .renderObject<RenderAnnotatedRegion<int>>(find.byType(AnnotatedRegion<int>))
+        .markNeedsPaint();
+    await tester.pump();
+    expect(tester.layers.whereType<AnnotatedRegionLayer<int>>().single, same(initial));
+
+    // Changing value allocates a new layer.
+    await pumpRegion(value: 2, width: 100.0, left: 0.0);
+    final AnnotatedRegionLayer<int> afterValue = tester.layers
+        .whereType<AnnotatedRegionLayer<int>>()
+        .single;
+    expect(afterValue, isNot(same(initial)));
+
+    // Changing size allocates a new layer.
+    await pumpRegion(value: 2, width: 120.0, left: 0.0);
+    final AnnotatedRegionLayer<int> afterSize = tester.layers
+        .whereType<AnnotatedRegionLayer<int>>()
+        .single;
+    expect(afterSize, isNot(same(afterValue)));
+
+    // Changing offset allocates a new layer.
+    await pumpRegion(value: 2, width: 120.0, left: 10.0);
+    final AnnotatedRegionLayer<int> afterOffset = tester.layers
+        .whereType<AnnotatedRegionLayer<int>>()
+        .single;
+    expect(afterOffset, isNot(same(afterSize)));
+  });
 }

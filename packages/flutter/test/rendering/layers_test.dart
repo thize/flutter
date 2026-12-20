@@ -1018,6 +1018,16 @@ void main() {
 
     expect(platformViewLayer.supportsRasterization(), false);
   });
+
+  test('LeaderLayer with non-zero offset uses OffsetEngineLayer', () {
+    final leader = LeaderLayer(link: LayerLink(), offset: const Offset(10.0, 20.0));
+    final builder = FakeSceneBuilder();
+
+    leader.addToScene(builder);
+
+    expect(builder.pushedOffset, isTrue);
+    expect(leader.engineLayer, isA<OffsetEngineLayer>());
+  });
 }
 
 class FakeEngineLayer extends Fake implements EngineLayer {

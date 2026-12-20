@@ -2543,9 +2543,11 @@ class LeaderLayer extends ContainerLayer {
   @override
   void addToScene(ui.SceneBuilder builder) {
     if (offset != Offset.zero) {
-      engineLayer = builder.pushTransform(
-        Matrix4.translationValues(offset.dx, offset.dy, 0.0).storage,
-        oldLayer: _engineLayer as ui.TransformEngineLayer?,
+      final ui.EngineLayer? previousLayer = _engineLayer;
+      engineLayer = builder.pushOffset(
+        offset.dx,
+        offset.dy,
+        oldLayer: previousLayer is ui.OffsetEngineLayer ? previousLayer : null,
       );
     } else {
       engineLayer = null;
