@@ -1658,6 +1658,15 @@ class MediaQuery extends InheritedModel<_MediaQueryAspect> {
     return _of(context);
   }
 
+  @override
+  // ignore: library_private_types_in_public_api
+  InheritedModelElement<_MediaQueryAspect> createElement() {
+    if (runtimeType == MediaQuery) {
+      return _MediaQueryElement(this);
+    }
+    return super.createElement();
+  }
+
   static MediaQueryData _of(BuildContext context, [_MediaQueryAspect? aspect]) {
     assert(debugCheckHasMediaQuery(context));
     return InheritedModel.inheritFrom<MediaQuery>(context, aspect: aspect)!.data;
@@ -2410,6 +2419,165 @@ class MediaQuery extends InheritedModel<_MediaQueryAspect> {
               data.displayCornerRadii != oldWidget.data.displayCornerRadii,
           },
     );
+  }
+}
+
+/// Specialized [InheritedModelElement] for [MediaQuery] that stores each
+/// dependent's subscribed aspects in a single 31-bit integer bitmask (0 means
+/// unconditional / all aspects), avoiding per-dependent set allocations
+/// and computing the changed-aspect bitmask only once per [notifyClients].
+class _MediaQueryElement extends InheritedModelElement<_MediaQueryAspect> {
+  _MediaQueryElement(super.widget);
+
+  // _MediaQueryAspect has 30 enum values (indices 0..29), fitting in a 31-bit Smi.
+  static int _computeChangedMask(MediaQueryData n, MediaQueryData o) {
+    assert(
+      _MediaQueryAspect.values.length <= 31,
+      '_MediaQueryElement bitmask requires at most 31 _MediaQueryAspect values (found ${_MediaQueryAspect.values.length}).',
+    );
+    var mask = 0;
+    if (n.size != o.size) {
+      mask |= 1 << _MediaQueryAspect.size.index;
+    }
+    if (n.size.width != o.size.width) {
+      mask |= 1 << _MediaQueryAspect.width.index;
+    }
+    if (n.size.height != o.size.height) {
+      mask |= 1 << _MediaQueryAspect.height.index;
+    }
+    if (n.orientation != o.orientation) {
+      mask |= 1 << _MediaQueryAspect.orientation.index;
+    }
+    if (n.devicePixelRatio != o.devicePixelRatio) {
+      mask |= 1 << _MediaQueryAspect.devicePixelRatio.index;
+    }
+    if (n.textScaleFactor != o.textScaleFactor) {
+      mask |= 1 << _MediaQueryAspect.textScaleFactor.index;
+    }
+    if (n.textScaler != o.textScaler) {
+      mask |= 1 << _MediaQueryAspect.textScaler.index;
+    }
+    if (n.platformBrightness != o.platformBrightness) {
+      mask |= 1 << _MediaQueryAspect.platformBrightness.index;
+    }
+    if (n.padding != o.padding) {
+      mask |= 1 << _MediaQueryAspect.padding.index;
+    }
+    if (n.viewInsets != o.viewInsets) {
+      mask |= 1 << _MediaQueryAspect.viewInsets.index;
+    }
+    if (n.systemGestureInsets != o.systemGestureInsets) {
+      mask |= 1 << _MediaQueryAspect.systemGestureInsets.index;
+    }
+    if (n.viewPadding != o.viewPadding) {
+      mask |= 1 << _MediaQueryAspect.viewPadding.index;
+    }
+    if (n.alwaysUse24HourFormat != o.alwaysUse24HourFormat) {
+      mask |= 1 << _MediaQueryAspect.alwaysUse24HourFormat.index;
+    }
+    if (n.accessibleNavigation != o.accessibleNavigation) {
+      mask |= 1 << _MediaQueryAspect.accessibleNavigation.index;
+    }
+    if (n.invertColors != o.invertColors) {
+      mask |= 1 << _MediaQueryAspect.invertColors.index;
+    }
+    if (n.highContrast != o.highContrast) {
+      mask |= 1 << _MediaQueryAspect.highContrast.index;
+    }
+    if (n.onOffSwitchLabels != o.onOffSwitchLabels) {
+      mask |= 1 << _MediaQueryAspect.onOffSwitchLabels.index;
+    }
+    if (n.disableAnimations != o.disableAnimations) {
+      mask |= 1 << _MediaQueryAspect.disableAnimations.index;
+    }
+    if (n.reduceMotion != o.reduceMotion) {
+      mask |= 1 << _MediaQueryAspect.reduceMotion.index;
+    }
+    if (n.boldText != o.boldText) {
+      mask |= 1 << _MediaQueryAspect.boldText.index;
+    }
+    if (n.supportsAnnounce != o.supportsAnnounce) {
+      mask |= 1 << _MediaQueryAspect.supportsAnnounce.index;
+    }
+    if (n.navigationMode != o.navigationMode) {
+      mask |= 1 << _MediaQueryAspect.navigationMode.index;
+    }
+    if (n.gestureSettings != o.gestureSettings) {
+      mask |= 1 << _MediaQueryAspect.gestureSettings.index;
+    }
+    if (n.displayFeatures != o.displayFeatures) {
+      mask |= 1 << _MediaQueryAspect.displayFeatures.index;
+    }
+    if (n.supportsShowingSystemContextMenu != o.supportsShowingSystemContextMenu) {
+      mask |= 1 << _MediaQueryAspect.supportsShowingSystemContextMenu.index;
+    }
+    if (n.lineHeightScaleFactorOverride != o.lineHeightScaleFactorOverride) {
+      mask |= 1 << _MediaQueryAspect.lineHeightScaleFactorOverride.index;
+    }
+    if (n.letterSpacingOverride != o.letterSpacingOverride) {
+      mask |= 1 << _MediaQueryAspect.letterSpacingOverride.index;
+    }
+    if (n.wordSpacingOverride != o.wordSpacingOverride) {
+      mask |= 1 << _MediaQueryAspect.wordSpacingOverride.index;
+    }
+    if (n.paragraphSpacingOverride != o.paragraphSpacingOverride) {
+      mask |= 1 << _MediaQueryAspect.paragraphSpacingOverride.index;
+    }
+    if (n.displayCornerRadii != o.displayCornerRadii) {
+      mask |= 1 << _MediaQueryAspect.displayCornerRadii.index;
+    }
+    return mask;
+  }
+
+  int _pendingChangedMask = -1;
+
+  @override
+  void updateDependencies(Element dependent, Object? aspect) {
+    final existing = getDependencies(dependent) as int?;
+    // 0 marks an unconditional dependency on all aspects.
+    if (existing == 0) {
+      return;
+    }
+    if (aspect == null) {
+      setDependencies(dependent, 0);
+      return;
+    }
+    assert(aspect is _MediaQueryAspect);
+    final int bit = 1 << (aspect as _MediaQueryAspect).index;
+    setDependencies(dependent, (existing ?? 0) | bit);
+  }
+
+  @override
+  void notifyClients(InheritedWidget oldWidget) {
+    assert(_MediaQueryAspect.values.length <= 30);
+    final int prevMask = _pendingChangedMask;
+    _pendingChangedMask = _computeChangedMask(
+      (widget as MediaQuery).data,
+      (oldWidget as MediaQuery).data,
+    );
+    try {
+      super.notifyClients(oldWidget);
+    } finally {
+      _pendingChangedMask = prevMask;
+    }
+  }
+
+  @override
+  void notifyDependent(InheritedModel<_MediaQueryAspect> oldWidget, Element dependent) {
+    final mask = getDependencies(dependent) as int?;
+    if (mask == null) {
+      return;
+    }
+    if (mask == 0) {
+      dependent.didChangeDependencies();
+      return;
+    }
+    final int changedMask = _pendingChangedMask >= 0
+        ? _pendingChangedMask
+        : _computeChangedMask((widget as MediaQuery).data, (oldWidget as MediaQuery).data);
+    if ((mask & changedMask) != 0) {
+      dependent.didChangeDependencies();
+    }
   }
 }
 

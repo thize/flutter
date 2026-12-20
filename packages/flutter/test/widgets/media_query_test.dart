@@ -2129,4 +2129,82 @@ void main() {
 
     expect(find.text('24-hour'), findsOneWidget);
   });
+
+  testWidgets('MediaQuery bitmask tracks aspects and unconditional upgrade accurately', (
+    WidgetTester tester,
+  ) async {
+    var sizeBuilds = 0;
+    var insetsBuilds = 0;
+    var upgradedBuilds = 0;
+    var upgradeToAll = false;
+
+    final data = ValueNotifier<MediaQueryData>(const MediaQueryData(size: Size(400, 800)));
+    addTearDown(data.dispose);
+
+    final Widget sizeChild = Builder(
+      builder: (BuildContext context) {
+        sizeBuilds++;
+        MediaQuery.sizeOf(context);
+        return const SizedBox.shrink();
+      },
+    );
+    final Widget insetsChild = Builder(
+      builder: (BuildContext context) {
+        insetsBuilds++;
+        MediaQuery.viewInsetsOf(context);
+        return const SizedBox.shrink();
+      },
+    );
+    final Widget upgradedChild = Builder(
+      builder: (BuildContext context) {
+        upgradedBuilds++;
+        if (upgradeToAll) {
+          MediaQuery.of(context);
+        } else {
+          MediaQuery.sizeOf(context);
+        }
+        return const SizedBox.shrink();
+      },
+    );
+
+    await tester.pumpWidget(
+      ValueListenableBuilder<MediaQueryData>(
+        valueListenable: data,
+        builder: (BuildContext context, MediaQueryData value, Widget? child) {
+          return MediaQuery(data: value, child: child!);
+        },
+        child: Column(children: <Widget>[sizeChild, insetsChild, upgradedChild]),
+      ),
+    );
+    expect(sizeBuilds, 1);
+    expect(insetsBuilds, 1);
+    expect(upgradedBuilds, 1);
+
+    // Changing only viewInsets must rebuild only insetsChild.
+    data.value = const MediaQueryData(
+      size: Size(400, 800),
+      viewInsets: EdgeInsets.only(bottom: 100),
+    );
+    await tester.pump();
+    expect(sizeBuilds, 1);
+    expect(insetsBuilds, 2);
+    expect(upgradedBuilds, 1);
+
+    // Upgrade upgradedChild to unconditional dependency (MediaQuery.of).
+    upgradeToAll = true;
+    tester.element(find.byWidget(upgradedChild)).markNeedsBuild();
+    await tester.pump();
+    expect(upgradedBuilds, 2);
+
+    // Now changing only platformBrightness must rebuild upgradedChild, not size/insets.
+    data.value = const MediaQueryData(
+      size: Size(400, 800),
+      viewInsets: EdgeInsets.only(bottom: 100),
+      platformBrightness: Brightness.dark,
+    );
+    await tester.pump();
+    expect(sizeBuilds, 1);
+    expect(insetsBuilds, 2);
+    expect(upgradedBuilds, 3);
+  });
 }
