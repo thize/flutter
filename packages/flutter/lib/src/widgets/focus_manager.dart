@@ -863,12 +863,10 @@ class FocusNode with DiagnosticableTreeMixin, ChangeNotifier {
       'Setting the context is typically done with the attach method.',
     );
     final RenderObject object = context!.findRenderObject()!;
-    final Offset topLeft = MatrixUtils.transformPoint(
-      object.getTransformTo(null),
-      object.semanticBounds.topLeft,
-    );
+    final Matrix4 transform = object.getTransformTo(null);
+    final Offset topLeft = MatrixUtils.transformPoint(transform, object.semanticBounds.topLeft);
     final Offset bottomRight = MatrixUtils.transformPoint(
-      object.getTransformTo(null),
+      transform,
       object.semanticBounds.bottomRight,
     );
     return Rect.fromLTRB(topLeft.dx, topLeft.dy, bottomRight.dx, bottomRight.dy);

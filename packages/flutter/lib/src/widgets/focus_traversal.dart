@@ -1466,6 +1466,17 @@ class _ReadingOrderSortData with Diagnosticable {
 
   /// Finds the common Directional ancestor of an entire list of groups.
   static TextDirection? commonDirectionalityOf(List<_ReadingOrderSortData> list) {
+    final TextDirection? firstDir = list.first.directionality;
+    var allSame = true;
+    for (var i = 1; i < list.length; i += 1) {
+      if (list[i].directionality != firstDir) {
+        allSame = false;
+        break;
+      }
+    }
+    if (allSame) {
+      return firstDir;
+    }
     final Iterable<Set<Directionality>> allAncestors = list.map<Set<Directionality>>(
       (_ReadingOrderSortData member) => member.directionalAncestors.toSet(),
     );
@@ -1637,20 +1648,21 @@ class ReadingOrderTraversalPolicy extends FocusTraversalPolicy
     final sortedList = <FocusNode>[];
     final unplaced = data;
 
-    // Pick the initial widget as the one that is at the beginning of the band
-    // of the topmost, or the topmost, if there are no others in its band.
-    _ReadingOrderSortData current = _pickNext(unplaced);
-    sortedList.add(current.node);
-    unplaced.remove(current);
+    // Sort once by top coordinate (O(N log N) total instead of O(N^2 log N)).
+    // Removing an element preserves the relative top order of all remaining items.
+    mergeSort<_ReadingOrderSortData>(
+      unplaced,
+      compare: (_ReadingOrderSortData a, _ReadingOrderSortData b) =>
+          a.rect.top.compareTo(b.rect.top),
+    );
 
     // Go through each node, picking the next one after eliminating the previous
     // one, since removing the previously picked node will expose a new band in
     // which to choose candidates.
     while (unplaced.isNotEmpty) {
       final _ReadingOrderSortData next = _pickNext(unplaced);
-      current = next;
-      sortedList.add(current.node);
-      unplaced.remove(current);
+      sortedList.add(next.node);
+      unplaced.remove(next);
     }
     return sortedList;
   }
@@ -1688,31 +1700,23 @@ class ReadingOrderTraversalPolicy extends FocusTraversalPolicy
   }
 
   static _ReadingOrderSortData _pickNext(List<_ReadingOrderSortData> candidates) {
-    // Find the topmost node by sorting on the top of the rectangles.
-    mergeSort<_ReadingOrderSortData>(
-      candidates,
-      compare: (_ReadingOrderSortData a, _ReadingOrderSortData b) =>
-          a.rect.top.compareTo(b.rect.top),
-    );
+    // `candidates` is already sorted ascending by rect.top.
     final _ReadingOrderSortData topmost = candidates.first;
+    final double bandTop = topmost.rect.top;
+    final double bandBottom = topmost.rect.bottom;
 
-    // Find the candidates that are in the same horizontal band as the current one.
-    List<_ReadingOrderSortData> inBand(
-      _ReadingOrderSortData current,
-      Iterable<_ReadingOrderSortData> candidates,
-    ) {
-      final band = Rect.fromLTRB(
-        double.negativeInfinity,
-        current.rect.top,
-        double.infinity,
-        current.rect.bottom,
-      );
-      return candidates.where((_ReadingOrderSortData item) {
-        return !item.rect.intersect(band).isEmpty;
-      }).toList();
+    // Collect candidates overlapping the topmost node's vertical band.
+    // Because `candidates` is sorted by rect.top, we can stop once top >= bandBottom.
+    final inBandOfTop = <_ReadingOrderSortData>[];
+    for (var i = 0; i < candidates.length; i += 1) {
+      final _ReadingOrderSortData item = candidates[i];
+      if (item.rect.top >= bandBottom) {
+        break;
+      }
+      if (item.rect.bottom > bandTop && item.rect.right > item.rect.left) {
+        inBandOfTop.add(item);
+      }
     }
-
-    final List<_ReadingOrderSortData> inBandOfTop = inBand(topmost, candidates);
     // It has to have at least topmost in it if the topmost is not degenerate.
     assert(topmost.rect.isEmpty || inBandOfTop.isNotEmpty);
 

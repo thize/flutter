@@ -4209,6 +4209,72 @@ void main() {
       expect(enabledButton2Node.hasPrimaryFocus, isTrue);
     },
   );
+
+  testWidgets('ReadingOrderTraversalPolicy.sortDescendants preserves multi-band ordering', (
+    WidgetTester tester,
+  ) async {
+    final nodes = List<FocusNode>.generate(12, (int i) => FocusNode(debugLabel: 'n$i'));
+    addTearDown(() {
+      for (final node in nodes) {
+        node.dispose();
+      }
+    });
+    final scopeNode = FocusScopeNode();
+    addTearDown(scopeNode.dispose);
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: FocusScope(
+          node: scopeNode,
+          child: Stack(
+            children: <Widget>[
+              // Row 1 (top: 0..20)
+              for (var i = 0; i < 4; i++)
+                Positioned(
+                  left: i * 50.0,
+                  top: i.isEven ? 0.0 : 4.0,
+                  width: 40.0,
+                  height: 20.0,
+                  child: Focus(focusNode: nodes[i], child: const SizedBox.expand()),
+                ),
+              // Row 2 (top: 40..60) with mixed RTL section
+              for (var i = 0; i < 4; i++)
+                Positioned(
+                  left: i * 50.0,
+                  top: 40.0,
+                  width: 40.0,
+                  height: 20.0,
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Focus(focusNode: nodes[4 + i], child: const SizedBox.expand()),
+                  ),
+                ),
+              // Row 3 (top: 80..100)
+              for (var i = 0; i < 4; i++)
+                Positioned(
+                  left: i * 50.0,
+                  top: 80.0,
+                  width: 40.0,
+                  height: 20.0,
+                  child: Focus(focusNode: nodes[8 + i], child: const SizedBox.expand()),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final policy = ReadingOrderTraversalPolicy();
+    final List<String?> sorted = policy
+        .sortDescendants(nodes.reversed, scopeNode)
+        .map((FocusNode n) => n.debugLabel)
+        .toList();
+    expect(sorted.sublist(0, 4), <String>['n0', 'n1', 'n2', 'n3']);
+    expect(sorted.sublist(4, 8), <String>['n7', 'n6', 'n5', 'n4']);
+    expect(sorted.sublist(8, 12), <String>['n8', 'n9', 'n10', 'n11']);
+  });
 }
 
 /// Used to test removal of nodes while sorting.
