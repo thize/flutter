@@ -1400,20 +1400,8 @@ abstract class _RRectLike<T extends _RRectLike<T>> {
       );
     }
 
-    return _create(
-      top: top,
-      left: left,
-      right: right,
-      bottom: bottom,
-      tlRadiusX: tlRadiusX,
-      tlRadiusY: tlRadiusY,
-      trRadiusX: trRadiusX,
-      trRadiusY: trRadiusY,
-      blRadiusX: blRadiusX,
-      blRadiusY: blRadiusY,
-      brRadiusX: brRadiusX,
-      brRadiusY: brRadiusY,
-    );
+    assert(runtimeType == T);
+    return this as T;
   }
 
   // Linearly interpolate between this object and another of the same shape.

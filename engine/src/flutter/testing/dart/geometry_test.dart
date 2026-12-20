@@ -247,12 +247,14 @@ void main() {
   });
 
   test('RRect.scaleRadii() properly constrained radii should remain unchanged', () {
-    final RRect rrect = RRect.fromRectAndCorners(
+    final RRect original = RRect.fromRectAndCorners(
       const Rect.fromLTRB(1.0, 1.0, 2.0, 2.0),
       topLeft: const Radius.circular(0.5),
       topRight: const Radius.circular(0.25),
       bottomRight: const Radius.elliptical(0.25, 0.75),
-    ).scaleRadii();
+    );
+    final RRect rrect = original.scaleRadii();
+    expect(identical(rrect, original), isTrue);
 
     // check sides
     expect(rrect.left, 1.0);
