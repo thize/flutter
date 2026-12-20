@@ -2846,7 +2846,9 @@ final class BuildScope {
   @pragma('vm:notify-debugger-on-exception')
   void _flushDirtyElements({required Element debugBuildRoot}) {
     assert(_dirtyElementsNeedsResorting == null, '_flushDirtyElements must be non-reentrant');
-    _dirtyElements.sort(Element._sort);
+    if (_dirtyElements.length > 1) {
+      _dirtyElements.sort(Element._sort);
+    }
     _dirtyElementsNeedsResorting = false;
     try {
       for (var index = 0; index < _dirtyElements.length; index = _dirtyElementIndexAfter(index)) {
@@ -2900,7 +2902,9 @@ final class BuildScope {
       return index + 1;
     }
     index += 1;
-    _dirtyElements.sort(Element._sort);
+    if (_dirtyElements.length > 1) {
+      _dirtyElements.sort(Element._sort);
+    }
     _dirtyElementsNeedsResorting = false;
     while (index > 0 && _dirtyElements[index - 1].dirty) {
       // It is possible for previously dirty but inactive widgets to move right in the list.

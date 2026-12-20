@@ -1129,6 +1129,9 @@ base class PipelineOwner with DiagnosticableTreeMixin {
   bool _debugDoingLayout = false;
   bool _debugDoingChildLayout = false;
 
+  static int _compareDepthAsc(RenderObject a, RenderObject b) => a.depth - b.depth;
+  static int _compareDepthDesc(RenderObject a, RenderObject b) => b.depth - a.depth;
+
   /// Update the layout information for all dirty render objects.
   ///
   /// This function is one of the core stages of the rendering pipeline. Layout
@@ -1162,7 +1165,9 @@ base class PipelineOwner with DiagnosticableTreeMixin {
         assert(!_shouldMergeDirtyNodes);
         final List<RenderObject> dirtyNodes = _nodesNeedingLayout;
         _nodesNeedingLayout = <RenderObject>[];
-        dirtyNodes.sort((RenderObject a, RenderObject b) => a.depth - b.depth);
+        if (dirtyNodes.length > 1) {
+          dirtyNodes.sort(_compareDepthAsc);
+        }
         for (var i = 0; i < dirtyNodes.length; i++) {
           if (_shouldMergeDirtyNodes) {
             _shouldMergeDirtyNodes = false;
@@ -1242,13 +1247,17 @@ base class PipelineOwner with DiagnosticableTreeMixin {
     if (!kReleaseMode) {
       FlutterTimeline.startSync('UPDATING COMPOSITING BITS$_debugRootSuffixForTimelineEventNames');
     }
-    _nodesNeedingCompositingBitsUpdate.sort((RenderObject a, RenderObject b) => a.depth - b.depth);
-    for (final RenderObject node in _nodesNeedingCompositingBitsUpdate) {
-      if (node._needsCompositingBitsUpdate && node.owner == this) {
-        node._updateCompositingBits();
+    if (_nodesNeedingCompositingBitsUpdate.isNotEmpty) {
+      if (_nodesNeedingCompositingBitsUpdate.length > 1) {
+        _nodesNeedingCompositingBitsUpdate.sort(_compareDepthAsc);
       }
+      for (final RenderObject node in _nodesNeedingCompositingBitsUpdate) {
+        if (node._needsCompositingBitsUpdate && node.owner == this) {
+          node._updateCompositingBits();
+        }
+      }
+      _nodesNeedingCompositingBitsUpdate.clear();
     }
-    _nodesNeedingCompositingBitsUpdate.clear();
     for (final PipelineOwner child in _children) {
       child.flushCompositingBits();
     }
@@ -1314,22 +1323,27 @@ base class PipelineOwner with DiagnosticableTreeMixin {
         _debugDoingPaint = true;
         return true;
       }());
-      final List<RenderObject> dirtyNodes = _nodesNeedingPaint;
-      _nodesNeedingPaint = <RenderObject>[];
+      if (_nodesNeedingPaint.isNotEmpty) {
+        final List<RenderObject> dirtyNodes = _nodesNeedingPaint;
+        _nodesNeedingPaint = <RenderObject>[];
 
-      // Sort the dirty nodes in reverse order (deepest first).
-      for (final node in dirtyNodes..sort((RenderObject a, RenderObject b) => b.depth - a.depth)) {
-        assert(node._layerHandle.layer != null);
-        if ((node._needsPaint || node._needsCompositedLayerUpdate) && node.owner == this) {
-          if (node._layerHandle.layer!.attached) {
-            assert(node.isRepaintBoundary);
-            if (node._needsPaint) {
-              PaintingContext.repaintCompositedChild(node);
+        // Sort the dirty nodes in reverse order (deepest first).
+        if (dirtyNodes.length > 1) {
+          dirtyNodes.sort(_compareDepthDesc);
+        }
+        for (final node in dirtyNodes) {
+          assert(node._layerHandle.layer != null);
+          if ((node._needsPaint || node._needsCompositedLayerUpdate) && node.owner == this) {
+            if (node._layerHandle.layer!.attached) {
+              assert(node.isRepaintBoundary);
+              if (node._needsPaint) {
+                PaintingContext.repaintCompositedChild(node);
+              } else {
+                PaintingContext.updateLayerProperties(node);
+              }
             } else {
-              PaintingContext.updateLayerProperties(node);
+              node._skippedPaintingOnLayer();
             }
-          } else {
-            node._skippedPaintingOnLayer();
           }
         }
       }
@@ -1465,12 +1479,22 @@ base class PipelineOwner with DiagnosticableTreeMixin {
     try {
       // This has to be a top-down order to be more performant. Otherwise, a parent
       // change can invalidate the whole subtree.
-      final List<RenderObject> nodesToProcess =
-          _nodesNeedingSemanticsUpdate
-              .where((RenderObject object) => !object._needsLayout && object.owner == this)
-              .toList()
-            ..sort((RenderObject a, RenderObject b) => a.depth - b.depth);
-      _nodesNeedingSemanticsUpdate.clear();
+      final List<RenderObject> nodesToProcess;
+      if (_nodesNeedingSemanticsUpdate.isEmpty) {
+        nodesToProcess = const <RenderObject>[];
+      } else {
+        final collected = <RenderObject>[];
+        for (final RenderObject object in _nodesNeedingSemanticsUpdate) {
+          if (!object._needsLayout && object.owner == this) {
+            collected.add(object);
+          }
+        }
+        if (collected.length > 1) {
+          collected.sort(_compareDepthAsc);
+        }
+        nodesToProcess = collected;
+        _nodesNeedingSemanticsUpdate.clear();
+      }
       if (!kReleaseMode) {
         FlutterTimeline.startSync('Semantics.updateChildren');
       }
