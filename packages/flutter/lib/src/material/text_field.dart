@@ -1219,14 +1219,13 @@ class _TextFieldState extends State<TextField>
 
     // If buildCounter was provided, use it to generate a counter widget.
     Widget? counter;
-    final int currentLength = _currentLength;
     if (effectiveDecoration.counter == null &&
         effectiveDecoration.counterText == null &&
         widget.buildCounter != null) {
       final bool isFocused = _effectiveFocusNode.hasFocus;
       final Widget? builtCounter = widget.buildCounter!(
         context,
-        currentLength: currentLength,
+        currentLength: _currentLength,
         maxLength: widget.maxLength,
         isFocused: isFocused,
       );
@@ -1241,6 +1240,7 @@ class _TextFieldState extends State<TextField>
       return effectiveDecoration;
     } // No counter widget
 
+    final int currentLength = _currentLength;
     var counterText = '$currentLength';
     var semanticCounterText = '';
 
