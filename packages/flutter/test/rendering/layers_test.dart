@@ -1018,6 +1018,95 @@ void main() {
 
     expect(platformViewLayer.supportsRasterization(), false);
   });
+
+  test('markNeedsAddToScene propagates upward to clean ancestors', () {
+    final root = ContainerLayer();
+    final middle = ContainerLayer();
+    final leaf = ContainerLayer();
+    root.append(middle);
+    middle.append(leaf);
+
+    root.debugMarkClean();
+    middle.debugMarkClean();
+    leaf.debugMarkClean();
+
+    leaf.markNeedsAddToScene();
+
+    expect(leaf.debugSubtreeNeedsAddToScene, isTrue);
+    expect(middle.debugSubtreeNeedsAddToScene, isTrue);
+    expect(root.debugSubtreeNeedsAddToScene, isTrue);
+  });
+
+  test('buildScene does not prune custom layer whose alwaysNeedsAddToScene toggles true', () {
+    final root = ContainerLayer();
+    final middle = ContainerLayer();
+    final dynamicLayer = _DynamicAlwaysNeedsAddToSceneLayer();
+    root.append(middle);
+    middle.append(dynamicLayer);
+
+    root.debugMarkClean();
+    middle.debugMarkClean();
+    dynamicLayer.debugMarkClean();
+
+    dynamicLayer.alwaysNeeds = true;
+    root.updateSubtreeNeedsAddToScene();
+    expect(dynamicLayer.debugSubtreeNeedsAddToScene, isTrue);
+    expect(middle.debugSubtreeNeedsAddToScene, isTrue);
+    expect(root.debugSubtreeNeedsAddToScene, isTrue);
+
+    root.debugMarkClean();
+    middle.debugMarkClean();
+    dynamicLayer.debugMarkClean();
+    dynamicLayer.addToSceneCalls = 0;
+
+    root.buildScene(SceneBuilder());
+    expect(dynamicLayer.addToSceneCalls, 1);
+  });
+
+  test('FollowerLayer subtree count updates across append, remove, and reparent', () {
+    final root = ContainerLayer();
+    final branchA = ContainerLayer();
+    final branchB = ContainerLayer();
+    final follower = FollowerLayer(link: LayerLink());
+    final followerHandle = LayerHandle<FollowerLayer>(follower);
+    addTearDown(() => followerHandle.layer = null);
+    root.append(branchA);
+    root.append(branchB);
+    branchA.append(follower);
+
+    for (final layer in <Layer>[root, branchA, branchB, follower]) {
+      layer.debugMarkClean();
+    }
+
+    root.updateSubtreeNeedsAddToScene();
+    expect(root.debugSubtreeNeedsAddToScene, isTrue);
+    expect(branchA.debugSubtreeNeedsAddToScene, isTrue);
+    expect(branchB.debugSubtreeNeedsAddToScene, isFalse);
+
+    // Reparent follower to branchB.
+    follower.remove();
+    branchB.append(follower);
+    for (final layer in <Layer>[root, branchA, branchB, follower]) {
+      layer.debugMarkClean();
+    }
+
+    root.updateSubtreeNeedsAddToScene();
+    expect(root.debugSubtreeNeedsAddToScene, isTrue);
+    expect(branchA.debugSubtreeNeedsAddToScene, isFalse);
+    expect(branchB.debugSubtreeNeedsAddToScene, isTrue);
+
+    // Remove follower completely; tree stays clean.
+    follower.remove();
+    for (final layer in <Layer>[root, branchA, branchB]) {
+      layer.debugMarkClean();
+    }
+
+    root.updateSubtreeNeedsAddToScene();
+    expect(root.debugSubtreeNeedsAddToScene, isFalse);
+    expect(branchA.debugSubtreeNeedsAddToScene, isFalse);
+    expect(branchB.debugSubtreeNeedsAddToScene, isFalse);
+    root.buildScene(SceneBuilder());
+  });
 }
 
 class FakeEngineLayer extends Fake implements EngineLayer {
@@ -1048,6 +1137,20 @@ class ConcreteLayer extends Layer {
 class _TestAlwaysNeedsAddToSceneLayer extends ContainerLayer {
   @override
   bool get alwaysNeedsAddToScene => true;
+}
+
+class _DynamicAlwaysNeedsAddToSceneLayer extends ContainerLayer {
+  bool alwaysNeeds = false;
+  int addToSceneCalls = 0;
+
+  @override
+  bool get alwaysNeedsAddToScene => alwaysNeeds;
+
+  @override
+  void addToScene(SceneBuilder builder) {
+    addToSceneCalls += 1;
+    super.addToScene(builder);
+  }
 }
 
 class FakeSceneBuilder extends Fake implements SceneBuilder {

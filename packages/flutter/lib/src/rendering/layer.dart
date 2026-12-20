@@ -144,7 +144,47 @@ class AnnotationResult<T> {
 abstract class Layer with DiagnosticableTreeMixin {
   /// Creates an instance of Layer.
   Layer() {
+    if (!_isBuiltInStaticSceneLayer) {
+      _subtreeAlwaysNeedsAddToSceneCount = 1;
+    }
     assert(debugMaybeDispatchCreated('rendering', 'Layer', this));
+  }
+
+  bool get _isBuiltInStaticSceneLayer {
+    final Type type = runtimeType;
+    return type == PictureLayer ||
+        type == TextureLayer ||
+        type == PlatformViewLayer ||
+        type == PerformanceOverlayLayer ||
+        type == ContainerLayer ||
+        type == OffsetLayer ||
+        type == ClipRectLayer ||
+        type == ClipRRectLayer ||
+        type == ClipRSuperellipseLayer ||
+        type == ClipPathLayer ||
+        type == ColorFilterLayer ||
+        type == ImageFilterLayer ||
+        type == TransformLayer ||
+        type == OpacityLayer ||
+        type == ShaderMaskLayer ||
+        type == BackdropFilterLayer ||
+        type == LeaderLayer;
+  }
+
+  /// Number of layers in the subtree rooted at this layer (including `this`)
+  /// that are [FollowerLayer] instances or custom [Layer] subclasses (which
+  /// may override [alwaysNeedsAddToScene] dynamically or override
+  /// [updateSubtreeNeedsAddToScene]).
+  int _subtreeAlwaysNeedsAddToSceneCount = 0;
+
+  void _updateSubtreeAlwaysNeedsAddToSceneCount(int delta) {
+    assert(delta != 0);
+    Layer? node = this;
+    while (node != null) {
+      node._subtreeAlwaysNeedsAddToSceneCount += delta;
+      assert(node._subtreeAlwaysNeedsAddToSceneCount >= 0);
+      node = node.parent;
+    }
   }
 
   final Map<int, VoidCallback> _callbacks = <int, VoidCallback>{};
@@ -260,17 +300,7 @@ abstract class Layer with DiagnosticableTreeMixin {
 
   bool _debugDisposed = false;
 
-  /// Set when this layer is appended to a [ContainerLayer], and
-  /// unset when it is removed.
-  ///
-  /// This cannot be set from [attach] or [detach] which is called when an
-  /// entire subtree is attached to or detached from an owner. Layers may be
-  /// appended to or removed from a [ContainerLayer] regardless of whether they
-  /// are attached or detached, and detaching a layer from an owner does not
-  /// imply that it has been removed from its parent.
-  final LayerHandle<Layer> _parentHandle = LayerHandle<Layer>();
-
-  /// Incremented by [LayerHandle].
+  /// Incremented by [LayerHandle] and [ContainerLayer.append].
   int _refCount = 0;
 
   /// Called by [LayerHandle].
@@ -389,6 +419,13 @@ abstract class Layer with DiagnosticableTreeMixin {
     }
 
     _needsAddToScene = true;
+    // Propagate upward so ContainerLayer.buildScene can skip clean subtrees
+    // in O(dirty) time when no alwaysNeedsAddToScene descendants exist.
+    ContainerLayer? ancestor = parent;
+    while (ancestor != null && !ancestor._needsAddToScene) {
+      ancestor._needsAddToScene = true;
+      ancestor = ancestor.parent;
+    }
   }
 
   /// Mark that this layer is in sync with engine.
@@ -1115,7 +1152,9 @@ class ContainerLayer extends Layer {
   // both to render the whole layer tree (e.g. a normal application frame) and
   // to render a subtree (e.g. `OffsetLayer.toImage`).
   ui.Scene buildScene(ui.SceneBuilder builder) {
-    updateSubtreeNeedsAddToScene();
+    if (_subtreeAlwaysNeedsAddToSceneCount > 0) {
+      updateSubtreeNeedsAddToScene();
+    }
     addToScene(builder);
     if (subtreeHasCompositionCallbacks) {
       _fireCompositionCallbacks(includeChildren: true);
@@ -1158,10 +1197,15 @@ class ContainerLayer extends Layer {
   @override
   void updateSubtreeNeedsAddToScene() {
     super.updateSubtreeNeedsAddToScene();
+    if (_subtreeAlwaysNeedsAddToSceneCount == 0) {
+      return;
+    }
     Layer? child = firstChild;
     while (child != null) {
-      child.updateSubtreeNeedsAddToScene();
-      _needsAddToScene = _needsAddToScene || child._needsAddToScene;
+      if (child._subtreeAlwaysNeedsAddToSceneCount > 0) {
+        child.updateSubtreeNeedsAddToScene();
+        _needsAddToScene = _needsAddToScene || child._needsAddToScene;
+      }
       child = child.nextSibling;
     }
   }
@@ -1223,7 +1267,6 @@ class ContainerLayer extends Layer {
     assert(!child.attached);
     assert(child.nextSibling == null);
     assert(child.previousSibling == null);
-    assert(child._parentHandle.layer == null);
     assert(() {
       Layer node = this;
       while (node.parent != null) {
@@ -1239,7 +1282,8 @@ class ContainerLayer extends Layer {
     }
     _lastChild = child;
     _firstChild ??= child;
-    child._parentHandle.layer = child;
+    assert(!child._debugDisposed);
+    child._refCount += 1;
     assert(child.attached == attached);
   }
 
@@ -1250,6 +1294,9 @@ class ContainerLayer extends Layer {
     }
     if (child._compositionCallbackCount != 0) {
       _updateSubtreeCompositionObserverCount(child._compositionCallbackCount);
+    }
+    if (child._subtreeAlwaysNeedsAddToSceneCount != 0) {
+      _updateSubtreeAlwaysNeedsAddToSceneCount(child._subtreeAlwaysNeedsAddToSceneCount);
     }
     assert(child._parent == null);
     assert(() {
@@ -1295,7 +1342,6 @@ class ContainerLayer extends Layer {
     assert(child.attached == attached);
     assert(_debugUltimatePreviousSiblingOf(child, equals: firstChild));
     assert(_debugUltimateNextSiblingOf(child, equals: lastChild));
-    assert(child._parentHandle.layer != null);
     if (child._previousSibling == null) {
       assert(_firstChild == child);
       _firstChild = child._nextSibling;
@@ -1316,7 +1362,7 @@ class ContainerLayer extends Layer {
     child._previousSibling = null;
     child._nextSibling = null;
     _dropChild(child);
-    child._parentHandle.layer = null;
+    child._unref();
     assert(!child.attached);
   }
 
@@ -1327,6 +1373,9 @@ class ContainerLayer extends Layer {
     }
     if (child._compositionCallbackCount != 0) {
       _updateSubtreeCompositionObserverCount(-child._compositionCallbackCount);
+    }
+    if (child._subtreeAlwaysNeedsAddToSceneCount != 0) {
+      _updateSubtreeAlwaysNeedsAddToSceneCount(-child._subtreeAlwaysNeedsAddToSceneCount);
     }
     assert(child._parent == this);
     assert(child.attached == attached);
@@ -1346,7 +1395,7 @@ class ContainerLayer extends Layer {
       child._nextSibling = null;
       assert(child.attached == attached);
       _dropChild(child);
-      child._parentHandle.layer = null;
+      child._unref();
       child = next;
     }
     _firstChild = null;
@@ -2937,6 +2986,9 @@ class AnnotatedRegionLayer<T extends Object> extends ContainerLayer {
   /// The [offset] only offsets the clipping rectangle, and does not affect
   /// how the painting or annotation search is propagated to its children.
   final Offset offset;
+
+  @override
+  bool get _isBuiltInStaticSceneLayer => runtimeType == AnnotatedRegionLayer<T>;
 
   /// Whether the annotation of this layer should be opaque during an annotation
   /// search of type `T`, preventing siblings visually behind it from being
