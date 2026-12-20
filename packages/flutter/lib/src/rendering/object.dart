@@ -3847,7 +3847,7 @@ abstract class RenderObject with DiagnosticableTreeMixin implements HitTestTarge
     if (owner!.semanticsOwner == null) {
       return;
     }
-    final SemanticsNode? node = _semantics.cachedSemanticsNode;
+    final SemanticsNode? node = _semanticsField?.cachedSemanticsNode;
     if (node != null && !node.isMergedIntoParent) {
       node.sendEvent(semanticsEvent);
     } else if (parent != null) {
@@ -3866,7 +3866,7 @@ abstract class RenderObject with DiagnosticableTreeMixin implements HitTestTarge
     if (kReleaseMode) {
       return false;
     }
-    return _semantics.parentDataDirty;
+    return _semanticsField?.parentDataDirty ?? true;
   }
 
   /// The semantics of this render object.
@@ -3880,8 +3880,8 @@ abstract class RenderObject with DiagnosticableTreeMixin implements HitTestTarge
   SemanticsNode? get debugSemantics {
     // If _semantics.built is not true, the semantics node is an old cache and
     // is not on the semantics tree.
-    if (!kReleaseMode && _semantics.built) {
-      return _semantics.cachedSemanticsNode;
+    if (!kReleaseMode && (_semanticsField?.built ?? false)) {
+      return _semanticsField!.cachedSemanticsNode;
     }
     return null;
   }
@@ -3894,7 +3894,11 @@ abstract class RenderObject with DiagnosticableTreeMixin implements HitTestTarge
   /// overridden [assembleSemanticsNode] method, to dispose of those nodes.
   @mustCallSuper
   void clearSemantics() {
-    _semantics.clear();
+    final _RenderObjectSemantics? semantics = _semanticsField;
+    if (semantics != null) {
+      semantics.clear();
+      _semanticsField = null;
+    }
     visitChildren((RenderObject child) {
       child.clearSemantics();
     });
@@ -3914,7 +3918,8 @@ abstract class RenderObject with DiagnosticableTreeMixin implements HitTestTarge
     _semantics.markNeedsUpdate();
   }
 
-  late final _RenderObjectSemantics _semantics = _RenderObjectSemantics(this);
+  _RenderObjectSemantics? _semanticsField;
+  _RenderObjectSemantics get _semantics => _semanticsField ??= _RenderObjectSemantics(this);
 
   /// Called when collecting the semantics of this node.
   ///
@@ -5398,6 +5403,9 @@ class _SemanticsConfigurationProvider {
 
   /// Absorb a list of config into [effective].
   void absorbAll(Iterable<SemanticsConfiguration> configs) {
+    if (configs.isEmpty) {
+      return;
+    }
     updateConfig((SemanticsConfiguration config) {
       configs.forEach(config.absorb);
     });

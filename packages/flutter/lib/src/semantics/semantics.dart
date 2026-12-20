@@ -3417,14 +3417,18 @@ class SemanticsNode with DiagnosticableTreeMixin {
     }
 
     // Clean up the according entry in owner._traversalParentNodes map.
-    owner!._traversalParentNodes.removeWhere((Object key, SemanticsNode node) => node == this);
-    // Clean up this node from the value set in owner._traversalChildNodes map.
-    for (final Set<SemanticsNode> childSet in owner!._traversalChildNodes.values) {
-      childSet.removeWhere((SemanticsNode node) => node == this);
+    if (owner!._traversalParentNodes.isNotEmpty) {
+      owner!._traversalParentNodes.removeWhere((Object key, SemanticsNode node) => node == this);
     }
-    owner!._traversalChildNodes.removeWhere(
-      (Object key, Set<SemanticsNode> value) => value.isEmpty,
-    );
+    // Clean up this node from the value set in owner._traversalChildNodes map.
+    if (owner!._traversalChildNodes.isNotEmpty) {
+      for (final Set<SemanticsNode> childSet in owner!._traversalChildNodes.values) {
+        childSet.remove(this);
+      }
+      owner!._traversalChildNodes.removeWhere(
+        (Object key, Set<SemanticsNode> value) => value.isEmpty,
+      );
+    }
 
     _owner = null;
     assert(parent == null || attached == parent!.attached);
@@ -4826,6 +4830,9 @@ class _SemanticsSortGroup implements Comparable<_SemanticsSortGroup> {
   /// This method breaks up this group into horizontal [_SemanticsSortGroup]s
   /// then sorts them using [sortedWithinKnot].
   List<SemanticsNode> sortedWithinVerticalGroup() {
+    if (nodes.length <= 1) {
+      return nodes;
+    }
     final edges = <_BoxEdge>[];
     for (final SemanticsNode child in nodes) {
       // Using a small delta to shrink child rects removes overlapping cases.
@@ -4863,7 +4870,6 @@ class _SemanticsSortGroup implements Comparable<_SemanticsSortGroup> {
         group = null;
       }
     }
-    horizontalGroups.sort();
 
     if (textDirection == TextDirection.rtl) {
       horizontalGroups = horizontalGroups.reversed.toList();
@@ -5017,7 +5023,6 @@ List<SemanticsNode> _childrenInDefaultOrder(
       group = null;
     }
   }
-  verticalGroups.sort();
 
   return verticalGroups
       .expand((_SemanticsSortGroup group) => group.sortedWithinVerticalGroup())
@@ -5200,26 +5205,30 @@ class SemanticsOwner extends ChangeNotifier {
         // will be updated later. If the node's traversalParentIdentifier changed,
         // mark the hit-test parents of its former traversal children dirty so
         // they can update childrenInHitTestOrder.
-        _traversalParentNodes.removeWhere((Object key, SemanticsNode oldNode) {
-          if (node == oldNode) {
-            if (!kIsWeb && key != node.traversalParentIdentifier) {
-              if (_traversalChildNodes[key] case final Set<SemanticsNode> childNodes?) {
-                for (final childNode in childNodes) {
-                  if (childNode.parent != null && !visitedNodes.contains(childNode.parent)) {
-                    childNode.parent!._markDirty();
+        if (_traversalParentNodes.isNotEmpty) {
+          _traversalParentNodes.removeWhere((Object key, SemanticsNode oldNode) {
+            if (node == oldNode) {
+              if (!kIsWeb && key != node.traversalParentIdentifier) {
+                if (_traversalChildNodes[key] case final Set<SemanticsNode> childNodes?) {
+                  for (final childNode in childNodes) {
+                    if (childNode.parent != null && !visitedNodes.contains(childNode.parent)) {
+                      childNode.parent!._markDirty();
+                    }
                   }
                 }
               }
+              return true;
             }
-            return true;
-          }
-          return false;
-        });
-        // Clean up the node from the value set in owner._traversalChildNodes.
-        for (final Set<SemanticsNode> childSet in _traversalChildNodes.values) {
-          childSet.removeWhere((SemanticsNode oldNode) => node == oldNode);
+            return false;
+          });
         }
-        _traversalChildNodes.removeWhere((Object key, Set<SemanticsNode> value) => value.isEmpty);
+        // Clean up the node from the value set in owner._traversalChildNodes.
+        if (_traversalChildNodes.isNotEmpty) {
+          for (final Set<SemanticsNode> childSet in _traversalChildNodes.values) {
+            childSet.remove(node);
+          }
+          _traversalChildNodes.removeWhere((Object key, Set<SemanticsNode> value) => value.isEmpty);
+        }
         final bool isTraversalParent = node._isTraversalParent;
         final bool isTraversalChild = node._isTraversalChild;
 
@@ -6255,6 +6264,8 @@ class SemanticsConfiguration {
     _hasBeenAnnotated = true;
   }
 
+  static final AttributedString _kEmptyAttributedString = AttributedString('');
+
   /// A textual description of the owning [RenderObject] in [AttributedString]
   /// format.
   ///
@@ -6270,7 +6281,7 @@ class SemanticsConfiguration {
   ///
   ///  * [label], which is the raw text of this property.
   AttributedString get attributedLabel => _attributedLabel;
-  AttributedString _attributedLabel = AttributedString('');
+  AttributedString _attributedLabel = _kEmptyAttributedString;
   set attributedLabel(AttributedString attributedLabel) {
     _attributedLabel = attributedLabel;
     _hasBeenAnnotated = true;
@@ -6314,7 +6325,7 @@ class SemanticsConfiguration {
   ///  * [attributedDecreasedValue], which describes what [value] will be after
   ///    performing [SemanticsAction.decrease].
   AttributedString get attributedValue => _attributedValue;
-  AttributedString _attributedValue = AttributedString('');
+  AttributedString _attributedValue = _kEmptyAttributedString;
   set attributedValue(AttributedString attributedValue) {
     _attributedValue = attributedValue;
     _hasBeenAnnotated = true;
@@ -6353,7 +6364,7 @@ class SemanticsConfiguration {
   ///
   ///  * [increasedValue], which is the raw text of this property.
   AttributedString get attributedIncreasedValue => _attributedIncreasedValue;
-  AttributedString _attributedIncreasedValue = AttributedString('');
+  AttributedString _attributedIncreasedValue = _kEmptyAttributedString;
   set attributedIncreasedValue(AttributedString attributedIncreasedValue) {
     _attributedIncreasedValue = attributedIncreasedValue;
     _hasBeenAnnotated = true;
@@ -6390,7 +6401,7 @@ class SemanticsConfiguration {
   ///
   ///  * [decreasedValue], which is the raw text of this property.
   AttributedString get attributedDecreasedValue => _attributedDecreasedValue;
-  AttributedString _attributedDecreasedValue = AttributedString('');
+  AttributedString _attributedDecreasedValue = _kEmptyAttributedString;
   set attributedDecreasedValue(AttributedString attributedDecreasedValue) {
     _attributedDecreasedValue = attributedDecreasedValue;
     _hasBeenAnnotated = true;
@@ -6426,7 +6437,7 @@ class SemanticsConfiguration {
   ///
   ///  * [hint], which is the raw text of this property.
   AttributedString get attributedHint => _attributedHint;
-  AttributedString _attributedHint = AttributedString('');
+  AttributedString _attributedHint = _kEmptyAttributedString;
   set attributedHint(AttributedString attributedHint) {
     _attributedHint = attributedHint;
     _hasBeenAnnotated = true;
