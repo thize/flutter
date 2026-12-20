@@ -567,6 +567,88 @@ void main() {
     final context = PaintingContext(ContainerLayer(), Rect.zero);
     expect(context.recorder.isRecording, isTrue);
   });
+
+  test('non-repaint-boundary RenderObject paints and disposes without layer', () {
+    final box = _MutableRepaintBoundaryBox(false);
+    layout(box, phase: EnginePhase.paint);
+    expect(box.debugLayer, isNull);
+    layout(
+      RenderConstrainedBox(additionalConstraints: const BoxConstraints()),
+      phase: EnginePhase.paint,
+    );
+    box.dispose();
+  });
+
+  test('repaint boundary lazily acquires, reuses, clears, and disposes layer', () {
+    final child = _MutableRepaintBoundaryBox(true);
+    final parent = RenderPositionedBox(child: child);
+    layout(parent, phase: EnginePhase.paint);
+
+    final Layer? firstLayer = child.debugLayer;
+    expect(firstLayer, isA<OffsetLayer>());
+    expect(firstLayer!.debugDisposed, isFalse);
+
+    child.markNeedsPaint();
+    pumpFrame(phase: EnginePhase.paint);
+    expect(child.debugLayer, same(firstLayer));
+
+    child.isRepaintBoundary = false;
+    child.markNeedsCompositingBitsUpdate();
+    pumpFrame(phase: EnginePhase.paint);
+    expect(child.debugLayer, isNull);
+    expect(firstLayer.debugDisposed, isTrue);
+
+    child.isRepaintBoundary = true;
+    child.markNeedsCompositingBitsUpdate();
+    pumpFrame(phase: EnginePhase.paint);
+    final Layer? secondLayer = child.debugLayer;
+    expect(secondLayer, isA<OffsetLayer>());
+    expect(secondLayer!.debugDisposed, isFalse);
+
+    parent.child = null;
+    pumpFrame(phase: EnginePhase.paint);
+    child.dispose();
+    expect(secondLayer.debugDisposed, isTrue);
+  });
+
+  test('replaceRootLayer detaches and disposes previous root layer', () {
+    final owner = PipelineOwner();
+    final root = TestRenderObject(allowPaintBounds: true)..isRepaintBoundary = true;
+    final firstRoot = OffsetLayer()..attach(owner);
+    final secondRoot = OffsetLayer()..attach(owner);
+
+    root.attach(owner);
+    root.scheduleInitialPaint(firstRoot);
+    expect(root.debugLayer, same(firstRoot));
+
+    root.replaceRootLayer(secondRoot);
+    expect(firstRoot.attached, isFalse);
+    expect(firstRoot.debugDisposed, isTrue);
+    expect(root.debugLayer, same(secondRoot));
+    expect(secondRoot.attached, isTrue);
+
+    root.detach();
+    root.dispose();
+    expect(secondRoot.debugDisposed, isTrue);
+  });
+}
+
+class _MutableRepaintBoundaryBox extends RenderBox {
+  _MutableRepaintBoundaryBox(this._isRepaintBoundary);
+
+  bool _isRepaintBoundary;
+
+  @override
+  bool get isRepaintBoundary => _isRepaintBoundary;
+
+  set isRepaintBoundary(bool value) {
+    _isRepaintBoundary = value;
+  }
+
+  @override
+  void performLayout() {
+    size = constraints.smallest;
+  }
 }
 
 class TestObservingRenderObject extends RenderBox {
