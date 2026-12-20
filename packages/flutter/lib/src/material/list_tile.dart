@@ -832,10 +832,9 @@ class ListTile extends StatelessWidget {
     if (onTap != null || onLongPress != null || hasOpaqueBackground) {
       assert(_debugCheckBackgroundIsHidden(context));
     }
-    final states = <WidgetState>{
-      if (!enabled) WidgetState.disabled,
-      if (selected) WidgetState.selected,
-    };
+    final Set<WidgetState> states = !enabled
+        ? (selected ? _kDisabledSelectedStates : _kDisabledStates)
+        : (selected ? _kSelectedStates : _kEmptyStates);
 
     Color? resolveColor(
       Color? explicitColor,
@@ -843,12 +842,16 @@ class ListTile extends StatelessWidget {
       Color? enabledColor, [
       Color? disabledColor,
     ]) {
-      return _IndividualOverrides(
-        explicitColor: explicitColor,
-        selectedColor: selectedColor,
-        enabledColor: enabledColor,
-        disabledColor: disabledColor,
-      ).resolve(states);
+      if (explicitColor is WidgetStateColor) {
+        return WidgetStateProperty.resolveAs<Color?>(explicitColor, states);
+      }
+      if (!enabled) {
+        return disabledColor;
+      }
+      if (selected) {
+        return selectedColor;
+      }
+      return enabledColor;
     }
 
     Color? effectiveIconColor =
@@ -891,7 +894,7 @@ class ListTile extends StatelessWidget {
     final iconThemeData = IconThemeData(color: effectiveIconColor);
     final iconButtonThemeData = IconButtonThemeData(
       style:
-          IconButtonTheme.of(context).style?.copyWith(
+          iconButtonTheme.style?.copyWith(
             foregroundColor: WidgetStatePropertyAll<Color?>(effectiveIconButtonColor),
           ) ??
           IconButton.styleFrom(foregroundColor: effectiveIconButtonColor),
@@ -963,9 +966,9 @@ class ListTile extends StatelessWidget {
         defaults.contentPadding!.resolve(textDirection);
 
     // Show basic cursor when ListTile isn't enabled or gesture callbacks are null.
-    final mouseStates = <WidgetState>{
-      if (!enabled || (onTap == null && onLongPress == null)) WidgetState.disabled,
-    };
+    final Set<WidgetState> mouseStates = (!enabled || (onTap == null && onLongPress == null))
+        ? _kDisabledStates
+        : _kEmptyStates;
     final MouseCursor effectiveMouseCursor =
         WidgetStateProperty.resolveAs<MouseCursor?>(mouseCursor, mouseStates) ??
         tileTheme.mouseCursor?.resolve(mouseStates) ??
@@ -1043,6 +1046,14 @@ class ListTile extends StatelessWidget {
       ),
     );
   }
+
+  static const Set<WidgetState> _kEmptyStates = <WidgetState>{};
+  static const Set<WidgetState> _kDisabledStates = <WidgetState>{WidgetState.disabled};
+  static const Set<WidgetState> _kSelectedStates = <WidgetState>{WidgetState.selected};
+  static const Set<WidgetState> _kDisabledSelectedStates = <WidgetState>{
+    WidgetState.disabled,
+    WidgetState.selected,
+  };
 
   @override
   void debugFillProperties(DiagnosticPropertiesBuilder properties) {
@@ -1198,34 +1209,6 @@ class ListTile extends StatelessWidget {
       return true;
     });
     return intermediateWidget;
-  }
-}
-
-class _IndividualOverrides extends WidgetStateProperty<Color?> {
-  _IndividualOverrides({
-    this.explicitColor,
-    this.enabledColor,
-    this.selectedColor,
-    this.disabledColor,
-  });
-
-  final Color? explicitColor;
-  final Color? enabledColor;
-  final Color? selectedColor;
-  final Color? disabledColor;
-
-  @override
-  Color? resolve(Set<WidgetState> states) {
-    if (explicitColor is WidgetStateColor) {
-      return WidgetStateProperty.resolveAs<Color?>(explicitColor, states);
-    }
-    if (states.contains(WidgetState.disabled)) {
-      return disabledColor;
-    }
-    if (states.contains(WidgetState.selected)) {
-      return selectedColor;
-    }
-    return enabledColor;
   }
 }
 
