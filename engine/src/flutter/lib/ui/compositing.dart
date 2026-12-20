@@ -603,19 +603,20 @@ base class _NativeSceneBuilder extends NativeFieldWrapperClass1 implements Scene
   //
   // The key is the layer used. The value is the description of what the layer
   // is used for, e.g. "pushOpacity" or "addRetained".
-  final Map<EngineLayer, String> _usedLayers = <EngineLayer, String>{};
+  Map<EngineLayer, String>? _debugUsedLayers;
 
   // In debug mode checks that the `layer` is only used once in a given scene.
   bool _debugCheckUsedOnce(EngineLayer layer, String usage) {
     assert(() {
+      final Map<EngineLayer, String> usedLayers = _debugUsedLayers ??= <EngineLayer, String>{};
       assert(
-        !_usedLayers.containsKey(layer),
+        !usedLayers.containsKey(layer),
         'Layer ${layer.runtimeType} already used.\n'
-        'The layer is already being used as ${_usedLayers[layer]} in this scene.\n'
+        'The layer is already being used as ${usedLayers[layer]} in this scene.\n'
         'A layer may only be used once in a given scene.',
       );
 
-      _usedLayers[layer] = usage;
+      usedLayers[layer] = usage;
       return true;
     }());
 
@@ -636,18 +637,19 @@ base class _NativeSceneBuilder extends NativeFieldWrapperClass1 implements Scene
     return true;
   }
 
-  final List<_EngineLayerWrapper> _layerStack = <_EngineLayerWrapper>[];
+  List<_EngineLayerWrapper>? _debugLayerStack;
 
-  // Pushes the `newLayer` onto the `_layerStack` and adds it to the
+  // Pushes the `newLayer` onto the `_debugLayerStack` and adds it to the
   // `_debugChildren` of the current layer in the stack, if any.
   bool _debugPushLayer(_EngineLayerWrapper newLayer) {
     assert(() {
-      if (_layerStack.isNotEmpty) {
-        final _EngineLayerWrapper currentLayer = _layerStack.last;
+      final List<_EngineLayerWrapper> layerStack = _debugLayerStack ??= <_EngineLayerWrapper>[];
+      if (layerStack.isNotEmpty) {
+        final _EngineLayerWrapper currentLayer = layerStack.last;
         currentLayer._debugChildren ??= <_EngineLayerWrapper>[];
         currentLayer._debugChildren!.add(newLayer);
       }
-      _layerStack.add(newLayer);
+      layerStack.add(newLayer);
       return true;
     }());
     return true;
@@ -953,9 +955,13 @@ base class _NativeSceneBuilder extends NativeFieldWrapperClass1 implements Scene
 
   @override
   void pop() {
-    if (_layerStack.isNotEmpty) {
-      _layerStack.removeLast();
-    }
+    assert(() {
+      if (_debugLayerStack case final List<_EngineLayerWrapper> layerStack
+          when layerStack.isNotEmpty) {
+        layerStack.removeLast();
+      }
+      return true;
+    }());
     _pop();
   }
 
