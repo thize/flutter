@@ -376,6 +376,21 @@ class TextSpan extends InlineSpan implements HitTestTarget, MouseTrackerAnnotati
   }
 
   @override
+  String toPlainText({bool includeSemanticsLabels = true, bool includePlaceholders = true}) {
+    assert(debugAssertIsValid());
+    if (children == null) {
+      if (semanticsLabel != null && includeSemanticsLabels) {
+        return semanticsLabel!;
+      }
+      return text ?? '';
+    }
+    return super.toPlainText(
+      includeSemanticsLabels: includeSemanticsLabels,
+      includePlaceholders: includePlaceholders,
+    );
+  }
+
+  @override
   void computeToPlainText(
     StringBuffer buffer, {
     bool includeSemanticsLabels = true,

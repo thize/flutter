@@ -197,9 +197,13 @@ mixin RenderInlineChildrenContainerDefaults
     ChildLayouter layoutChild,
     ChildBaselineGetter getChildBaseline,
   ) {
+    final RenderBox? first = firstChild;
+    if (first == null) {
+      return const <PlaceholderDimensions>[];
+    }
     final constraints = BoxConstraints(maxWidth: maxWidth);
     return <PlaceholderDimensions>[
-      for (RenderBox? child = firstChild; child != null; child = childAfter(child))
+      for (RenderBox? child = first; child != null; child = childAfter(child))
         _layoutChild(child, constraints, layoutChild, getChildBaseline),
     ];
   }
@@ -421,6 +425,9 @@ class RenderParagraph extends RenderBox
   InlineSpan get text => _textPainter.text!;
 
   set text(InlineSpan value) {
+    if (identical(_textPainter.text, value)) {
+      return;
+    }
     switch (_textPainter.text!.compareTo(value)) {
       case RenderComparison.identical:
         return;

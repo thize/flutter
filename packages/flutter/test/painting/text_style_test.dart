@@ -883,4 +883,9 @@ void main() {
       ),
     );
   });
+
+  test('TextStyle.merge returns identical instance when merged with itself', () {
+    const style = TextStyle(fontSize: 16.0, fontWeight: FontWeight.w600);
+    expect(identical(style.merge(style), style), isTrue);
+  });
 }

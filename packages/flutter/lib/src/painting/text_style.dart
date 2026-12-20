@@ -1076,7 +1076,7 @@ class TextStyle with Diagnosticable {
   /// this or `other` has [background] specified it will be given preference
   /// over any backgroundColor parameter.
   TextStyle merge(TextStyle? other) {
-    if (other == null) {
+    if (other == null || identical(this, other)) {
       return this;
     }
     if (!other.inherit) {

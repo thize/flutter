@@ -830,17 +830,21 @@ class TextPainter {
   InlineSpan? _text;
   set text(InlineSpan? value) {
     assert(value == null || value.debugAssertIsValid());
-    if (_text == value) {
+    if (identical(_text, value)) {
       return;
     }
-    if (_text?.style != value?.style) {
+    final RenderComparison comparison = (value == null || _text == null)
+        ? (_text == value ? RenderComparison.identical : RenderComparison.layout)
+        : _text!.compareTo(value);
+    if (comparison == RenderComparison.identical) {
+      return;
+    }
+    if (comparison.index >= RenderComparison.paint.index &&
+        !identical(_text?.style, value?.style) &&
+        _text?.style != value?.style) {
       _layoutTemplate?.dispose();
       _layoutTemplate = null;
     }
-
-    final RenderComparison comparison = value == null
-        ? RenderComparison.layout
-        : _text?.compareTo(value) ?? RenderComparison.layout;
 
     _text = value;
     _cachedPlainText = null;

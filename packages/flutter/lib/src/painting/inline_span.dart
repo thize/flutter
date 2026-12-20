@@ -131,41 +131,63 @@ List<InlineSpanSemanticsInformation> combineSemanticsInfo(
 ) {
   final combined = <InlineSpanSemanticsInformation>[];
   var workingText = '';
+  StringBuffer? workingTextBuffer;
   var workingLabel = '';
+  StringBuffer? workingLabelBuffer;
   var workingAttributes = <ui.StringAttribute>[];
   for (final info in infoList) {
     if (info.requiresOwnNode) {
       combined.add(
         InlineSpanSemanticsInformation(
-          workingText,
-          semanticsLabel: workingLabel,
+          workingTextBuffer?.toString() ?? workingText,
+          semanticsLabel: workingLabelBuffer?.toString() ?? workingLabel,
           stringAttributes: workingAttributes,
         ),
       );
       workingText = '';
+      workingTextBuffer = null;
       workingLabel = '';
+      workingLabelBuffer = null;
       workingAttributes = <ui.StringAttribute>[];
       combined.add(info);
     } else {
-      workingText += info.text;
-      final String effectiveLabel = info.semanticsLabel ?? info.text;
+      final String text = info.text;
+      if (text.isNotEmpty) {
+        if (workingTextBuffer != null) {
+          workingTextBuffer.write(text);
+        } else if (workingText.isEmpty) {
+          workingText = text;
+        } else {
+          workingTextBuffer = StringBuffer(workingText)..write(text);
+        }
+      }
+      final String effectiveLabel = info.semanticsLabel ?? text;
+      final int labelOffset = workingLabelBuffer?.length ?? workingLabel.length;
       for (final ui.StringAttribute infoAttribute in info.stringAttributes) {
         workingAttributes.add(
           infoAttribute.copy(
             range: TextRange(
-              start: infoAttribute.range.start + workingLabel.length,
-              end: infoAttribute.range.end + workingLabel.length,
+              start: infoAttribute.range.start + labelOffset,
+              end: infoAttribute.range.end + labelOffset,
             ),
           ),
         );
       }
-      workingLabel += effectiveLabel;
+      if (effectiveLabel.isNotEmpty) {
+        if (workingLabelBuffer != null) {
+          workingLabelBuffer.write(effectiveLabel);
+        } else if (workingLabel.isEmpty) {
+          workingLabel = effectiveLabel;
+        } else {
+          workingLabelBuffer = StringBuffer(workingLabel)..write(effectiveLabel);
+        }
+      }
     }
   }
   combined.add(
     InlineSpanSemanticsInformation(
-      workingText,
-      semanticsLabel: workingLabel,
+      workingTextBuffer?.toString() ?? workingText,
+      semanticsLabel: workingLabelBuffer?.toString() ?? workingLabel,
       stringAttributes: workingAttributes,
     ),
   );

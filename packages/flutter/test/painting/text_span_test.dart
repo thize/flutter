@@ -479,4 +479,45 @@ void main() {
     expect(combined[0].stringAttributes[3], isA<SpellOutStringAttribute>());
     expect(combined[0].stringAttributes[3].range, const TextRange(start: 20, end: 25));
   });
+
+  test('leaf TextSpan.toPlainText matches semanticsLabel and null text semantics', () {
+    expect(const TextSpan(text: 'hello').toPlainText(), 'hello');
+    expect(const TextSpan(text: 'hello', semanticsLabel: 'world').toPlainText(), 'world');
+    expect(
+      const TextSpan(
+        text: 'hello',
+        semanticsLabel: 'world',
+      ).toPlainText(includeSemanticsLabels: false),
+      'hello',
+    );
+    expect(const TextSpan().toPlainText(), '');
+  });
+
+  test('combineSemanticsInfo merges multi-segment text, labels, and attributes', () {
+    final List<InlineSpanSemanticsInformation> combined = combineSemanticsInfo(
+      <InlineSpanSemanticsInformation>[
+        const InlineSpanSemanticsInformation('a'),
+        InlineSpanSemanticsInformation(
+          'bc',
+          semanticsLabel: 'BC',
+          stringAttributes: <StringAttribute>[
+            SpellOutStringAttribute(range: const TextRange(start: 0, end: 2)),
+          ],
+        ),
+        const InlineSpanSemanticsInformation('def'),
+        const InlineSpanSemanticsInformation('!', semanticsIdentifier: 'own'),
+        const InlineSpanSemanticsInformation('g'),
+        const InlineSpanSemanticsInformation('h'),
+      ],
+    );
+    expect(combined, hasLength(3));
+    expect(combined[0].text, 'abcdef');
+    expect(combined[0].semanticsLabel, 'aBCdef');
+    expect(combined[0].stringAttributes, hasLength(1));
+    expect(combined[0].stringAttributes.single.range, const TextRange(start: 1, end: 3));
+    expect(combined[1].text, '!');
+    expect(combined[1].requiresOwnNode, isTrue);
+    expect(combined[2].text, 'gh');
+    expect(combined[2].semanticsLabel, 'gh');
+  });
 }
