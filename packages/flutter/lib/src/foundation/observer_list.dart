@@ -27,7 +27,7 @@ import 'dart:collection';
 class ObserverList<T> extends Iterable<T> {
   final List<T> _list = <T>[];
   bool _isDirty = false;
-  late final HashSet<T> _set = HashSet<T>();
+  HashSet<T>? _set;
 
   /// Adds an item to the end of this list.
   ///
@@ -46,7 +46,7 @@ class ObserverList<T> extends Iterable<T> {
     final bool removed = _list.remove(item);
     if (removed) {
       _isDirty = true;
-      _set.clear(); // Clear the set so that we don't leak items.
+      _set?.clear(); // Clear the set so that we don't leak items.
     }
     return removed;
   }
@@ -55,7 +55,7 @@ class ObserverList<T> extends Iterable<T> {
   void clear() {
     _isDirty = false;
     _list.clear();
-    _set.clear();
+    _set?.clear();
   }
 
   @override
@@ -64,12 +64,13 @@ class ObserverList<T> extends Iterable<T> {
       return _list.contains(element);
     }
 
+    final HashSet<T> set = _set ??= HashSet<T>();
     if (_isDirty) {
-      _set.addAll(_list);
+      set.addAll(_list);
       _isDirty = false;
     }
 
-    return _set.contains(element);
+    return set.contains(element);
   }
 
   @override

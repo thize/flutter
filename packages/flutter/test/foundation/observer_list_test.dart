@@ -71,4 +71,25 @@ void main() {
     }
     expect(list.isEmpty, isTrue);
   });
+
+  test('ObserverList.contains lazily allocates and stays in sync across mutations', () {
+    final list = ObserverList<int>();
+    list.add(1);
+    list.add(2);
+    expect(list.contains(1), isTrue);
+    expect(list.contains(3), isFalse);
+
+    list.add(3);
+    list.add(4);
+    expect(list.contains(3), isTrue);
+    expect(list.contains(5), isFalse);
+
+    expect(list.remove(3), isTrue);
+    expect(list.contains(3), isFalse);
+    expect(list.contains(4), isTrue);
+
+    list.clear();
+    expect(list.contains(1), isFalse);
+    expect(list.contains(4), isFalse);
+  });
 }
