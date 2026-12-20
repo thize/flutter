@@ -1018,6 +1018,22 @@ void main() {
 
     expect(platformViewLayer.supportsRasterization(), false);
   });
+
+  test(
+    'custom Layer subclass overriding findAnnotations is not pruned and stops after removal',
+    () {
+      final root = ContainerLayer();
+      final nested = ContainerLayer();
+      final custom = _CustomAnnotationLayer<String>('custom');
+      root.append(nested);
+      nested.append(custom);
+
+      expect(root.find<String>(Offset.zero), 'custom');
+
+      custom.remove();
+      expect(root.find<String>(Offset.zero), isNull);
+    },
+  );
 }
 
 class FakeEngineLayer extends Fake implements EngineLayer {
@@ -1048,6 +1064,27 @@ class ConcreteLayer extends Layer {
 class _TestAlwaysNeedsAddToSceneLayer extends ContainerLayer {
   @override
   bool get alwaysNeedsAddToScene => true;
+}
+
+class _CustomAnnotationLayer<T extends Object> extends Layer {
+  _CustomAnnotationLayer(this.annotation);
+
+  final T annotation;
+
+  @override
+  void addToScene(SceneBuilder builder) {}
+
+  @override
+  bool findAnnotations<S extends Object>(
+    AnnotationResult<S> result,
+    Offset localPosition, {
+    required bool onlyFirst,
+  }) {
+    if (T == S) {
+      result.add(AnnotationEntry<S>(annotation: annotation as S, localPosition: localPosition));
+    }
+    return false;
+  }
 }
 
 class FakeSceneBuilder extends Fake implements SceneBuilder {

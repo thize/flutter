@@ -144,10 +144,48 @@ class AnnotationResult<T> {
 abstract class Layer with DiagnosticableTreeMixin {
   /// Creates an instance of Layer.
   Layer() {
+    if (!_isBuiltInAnnotationFreeLayer(runtimeType)) {
+      _subtreeAnnotatedRegionCount = 1;
+    }
     assert(debugMaybeDispatchCreated('rendering', 'Layer', this));
   }
 
-  final Map<int, VoidCallback> _callbacks = <int, VoidCallback>{};
+  static bool _isBuiltInAnnotationFreeLayer(Type type) {
+    return type == PictureLayer ||
+        type == TextureLayer ||
+        type == PlatformViewLayer ||
+        type == PerformanceOverlayLayer ||
+        type == ContainerLayer ||
+        type == OffsetLayer ||
+        type == ClipRectLayer ||
+        type == ClipRRectLayer ||
+        type == ClipRSuperellipseLayer ||
+        type == ClipPathLayer ||
+        type == ColorFilterLayer ||
+        type == ImageFilterLayer ||
+        type == TransformLayer ||
+        type == OpacityLayer ||
+        type == ShaderMaskLayer ||
+        type == BackdropFilterLayer ||
+        type == LeaderLayer ||
+        type == FollowerLayer;
+  }
+
+  /// Number of [AnnotatedRegionLayer] instances or custom [Layer] subclasses
+  /// in the subtree rooted at this layer (including `this`).
+  int _subtreeAnnotatedRegionCount = 0;
+
+  void _updateSubtreeAnnotatedRegionCount(int delta) {
+    assert(delta != 0);
+    Layer? node = this;
+    while (node != null) {
+      node._subtreeAnnotatedRegionCount += delta;
+      assert(node._subtreeAnnotatedRegionCount >= 0);
+      node = node.parent;
+    }
+  }
+
+  Map<int, VoidCallback>? _callbacks;
   static int _nextCallbackId = 0;
 
   /// Whether the subtree rooted at this layer has any composition callback
@@ -171,10 +209,11 @@ abstract class Layer with DiagnosticableTreeMixin {
   }
 
   void _fireCompositionCallbacks({required bool includeChildren}) {
-    if (_callbacks.isEmpty) {
+    final Map<int, VoidCallback>? callbacks = _callbacks;
+    if (callbacks == null || callbacks.isEmpty) {
       return;
     }
-    for (final callback in List<VoidCallback>.of(_callbacks.values)) {
+    for (final callback in List<VoidCallback>.of(callbacks.values)) {
       callback();
     }
   }
@@ -227,7 +266,8 @@ abstract class Layer with DiagnosticableTreeMixin {
   VoidCallback addCompositionCallback(CompositionCallback callback) {
     _updateSubtreeCompositionObserverCount(1);
     final int callbackId = _nextCallbackId += 1;
-    _callbacks[callbackId] = () {
+    final Map<int, VoidCallback> callbacks = _callbacks ??= <int, VoidCallback>{};
+    callbacks[callbackId] = () {
       assert(() {
         _debugMutationsLocked = true;
         return true;
@@ -239,8 +279,8 @@ abstract class Layer with DiagnosticableTreeMixin {
       }());
     };
     return () {
-      assert(debugDisposed || _callbacks.containsKey(callbackId));
-      _callbacks.remove(callbackId);
+      assert(debugDisposed || (_callbacks?.containsKey(callbackId) ?? false));
+      _callbacks?.remove(callbackId);
       _updateSubtreeCompositionObserverCount(-1);
     };
   }
@@ -1151,7 +1191,7 @@ class ContainerLayer extends Layer {
   @override
   void dispose() {
     removeAllChildren();
-    _callbacks.clear();
+    _callbacks?.clear();
     super.dispose();
   }
 
@@ -1172,7 +1212,13 @@ class ContainerLayer extends Layer {
     Offset localPosition, {
     required bool onlyFirst,
   }) {
+    if (_subtreeAnnotatedRegionCount == 0) {
+      return false;
+    }
     for (Layer? child = lastChild; child != null; child = child.previousSibling) {
+      if (child._subtreeAnnotatedRegionCount == 0) {
+        continue;
+      }
       final bool isAbsorbed = child.findAnnotations<S>(result, localPosition, onlyFirst: onlyFirst);
       if (isAbsorbed) {
         return true;
@@ -1251,6 +1297,9 @@ class ContainerLayer extends Layer {
     if (child._compositionCallbackCount != 0) {
       _updateSubtreeCompositionObserverCount(child._compositionCallbackCount);
     }
+    if (child._subtreeAnnotatedRegionCount != 0) {
+      _updateSubtreeAnnotatedRegionCount(child._subtreeAnnotatedRegionCount);
+    }
     assert(child._parent == null);
     assert(() {
       Layer node = this;
@@ -1327,6 +1376,9 @@ class ContainerLayer extends Layer {
     }
     if (child._compositionCallbackCount != 0) {
       _updateSubtreeCompositionObserverCount(-child._compositionCallbackCount);
+    }
+    if (child._subtreeAnnotatedRegionCount != 0) {
+      _updateSubtreeAnnotatedRegionCount(-child._subtreeAnnotatedRegionCount);
     }
     assert(child._parent == this);
     assert(child.attached == attached);
