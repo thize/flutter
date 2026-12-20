@@ -12,22 +12,21 @@ abstract class ClipContext {
   /// The canvas on which to paint.
   Canvas get canvas;
 
-  void _clipAndPaint(
-    void Function(bool doAntiAlias) canvasClipCall,
-    Clip clipBehavior,
-    Rect bounds,
-    VoidCallback painter,
-  ) {
+  /// Clip [canvas] with [Path] according to [Clip] and then paint. [canvas] is
+  /// restored to the pre-clip status afterwards.
+  ///
+  /// `bounds` is the saveLayer bounds used for [Clip.antiAliasWithSaveLayer].
+  void clipPathAndPaint(Path path, Clip clipBehavior, Rect bounds, VoidCallback painter) {
     canvas.save();
     switch (clipBehavior) {
       case Clip.none:
         break;
       case Clip.hardEdge:
-        canvasClipCall(false);
+        canvas.clipPath(path, doAntiAlias: false);
       case Clip.antiAlias:
-        canvasClipCall(true);
+        canvas.clipPath(path);
       case Clip.antiAliasWithSaveLayer:
-        canvasClipCall(true);
+        canvas.clipPath(path);
         canvas.saveLayer(bounds, Paint());
     }
     painter();
@@ -37,30 +36,28 @@ abstract class ClipContext {
     canvas.restore();
   }
 
-  /// Clip [canvas] with [Path] according to [Clip] and then paint. [canvas] is
-  /// restored to the pre-clip status afterwards.
-  ///
-  /// `bounds` is the saveLayer bounds used for [Clip.antiAliasWithSaveLayer].
-  void clipPathAndPaint(Path path, Clip clipBehavior, Rect bounds, VoidCallback painter) {
-    _clipAndPaint(
-      (bool doAntiAlias) => canvas.clipPath(path, doAntiAlias: doAntiAlias),
-      clipBehavior,
-      bounds,
-      painter,
-    );
-  }
-
   /// Clip [canvas] with [Path] according to `rrect` and then paint. [canvas] is
   /// restored to the pre-clip status afterwards.
   ///
   /// `bounds` is the saveLayer bounds used for [Clip.antiAliasWithSaveLayer].
   void clipRRectAndPaint(RRect rrect, Clip clipBehavior, Rect bounds, VoidCallback painter) {
-    _clipAndPaint(
-      (bool doAntiAlias) => canvas.clipRRect(rrect, doAntiAlias: doAntiAlias),
-      clipBehavior,
-      bounds,
-      painter,
-    );
+    canvas.save();
+    switch (clipBehavior) {
+      case Clip.none:
+        break;
+      case Clip.hardEdge:
+        canvas.clipRRect(rrect, doAntiAlias: false);
+      case Clip.antiAlias:
+        canvas.clipRRect(rrect);
+      case Clip.antiAliasWithSaveLayer:
+        canvas.clipRRect(rrect);
+        canvas.saveLayer(bounds, Paint());
+    }
+    painter();
+    if (clipBehavior == Clip.antiAliasWithSaveLayer) {
+      canvas.restore();
+    }
+    canvas.restore();
   }
 
   /// Clip [canvas] with [Path] according to the given rounded superellipse and
@@ -74,12 +71,23 @@ abstract class ClipContext {
     Rect bounds,
     VoidCallback painter,
   ) {
-    _clipAndPaint(
-      (bool doAntiAlias) => canvas.clipRSuperellipse(rse, doAntiAlias: doAntiAlias),
-      clipBehavior,
-      bounds,
-      painter,
-    );
+    canvas.save();
+    switch (clipBehavior) {
+      case Clip.none:
+        break;
+      case Clip.hardEdge:
+        canvas.clipRSuperellipse(rse, doAntiAlias: false);
+      case Clip.antiAlias:
+        canvas.clipRSuperellipse(rse);
+      case Clip.antiAliasWithSaveLayer:
+        canvas.clipRSuperellipse(rse);
+        canvas.saveLayer(bounds, Paint());
+    }
+    painter();
+    if (clipBehavior == Clip.antiAliasWithSaveLayer) {
+      canvas.restore();
+    }
+    canvas.restore();
   }
 
   /// Clip [canvas] with [Path] according to `rect` and then paint. [canvas] is
@@ -87,11 +95,22 @@ abstract class ClipContext {
   ///
   /// `bounds` is the saveLayer bounds used for [Clip.antiAliasWithSaveLayer].
   void clipRectAndPaint(Rect rect, Clip clipBehavior, Rect bounds, VoidCallback painter) {
-    _clipAndPaint(
-      (bool doAntiAlias) => canvas.clipRect(rect, doAntiAlias: doAntiAlias),
-      clipBehavior,
-      bounds,
-      painter,
-    );
+    canvas.save();
+    switch (clipBehavior) {
+      case Clip.none:
+        break;
+      case Clip.hardEdge:
+        canvas.clipRect(rect, doAntiAlias: false);
+      case Clip.antiAlias:
+        canvas.clipRect(rect);
+      case Clip.antiAliasWithSaveLayer:
+        canvas.clipRect(rect);
+        canvas.saveLayer(bounds, Paint());
+    }
+    painter();
+    if (clipBehavior == Clip.antiAliasWithSaveLayer) {
+      canvas.restore();
+    }
+    canvas.restore();
   }
 }
